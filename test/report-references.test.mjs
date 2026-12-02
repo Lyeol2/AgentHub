@@ -90,3 +90,16 @@ test("report references: unsafe schemes, credentials, injected targets and unsup
   assert.equal(classifyReportTarget("out/scan.tiff", { image: true }).kind, "file");
   assert.equal(classifyReportTarget("out/page.html", { image: true }).kind, "html");
 });
+
+test("report references: 코드 칸 전체가 폴더가 든 이미지·영상 경로이면 결과물로 본다(공백 경로 포함)", async () => {
+  const source = "시안 `docs/FigCraft/images/ChatPanel/C01 시안 · 대화 패널.png` · 영상 `out/demo clip.mp4` · 이름만 `a.png` · 코드 `npm test` · 문서 `docs/plan.md` · 웹 `https://example.com/a.png`";
+  assert.deepEqual(collectReportReferences(source).map((ref) => [ref.path, ref.kind]), [
+    ["docs/FigCraft/images/ChatPanel/C01 시안 · 대화 패널.png", "image"], ["out/demo clip.mp4", "video"],
+  ]);
+  const { toolImagePaths } = await import("../public/features/sessions/conversation-view.js");
+  assert.deepEqual(toolImagePaths(String.raw`Read: E:\Git\AgentHub\out\C01 시안.png`), [String.raw`E:\Git\AgentHub\out\C01 시안.png`]);
+  assert.deepEqual(toolImagePaths("Write: out/a.webp"), ["out/a.webp"]);
+  assert.deepEqual(toolImagePaths("파일 변경: add out/a.png, delete out/b.png, update src/x.js, update out/a.png"), ["out/a.png"]);
+  assert.deepEqual(toolImagePaths("Read: docs/a.md"), []);
+  assert.deepEqual(toolImagePaths("Bash: ls out/a.png"), [], "명령 줄의 경로는 도구가 읽은 이미지가 아니다");
+});

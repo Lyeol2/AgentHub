@@ -114,7 +114,7 @@ test("browser: 세션 화면 정리와 세션 지침 — 한 줄 머리·⋯ 메
     // 상태 칩: 예전 역할
     await evaluate(until("document.querySelector('#s-meta').textContent.includes('역할 (옮기기 전)')"));
     assert.match(await evaluate("document.querySelector('#s-meta').textContent"), /원본 폴더[\s\S]*편집 자동 허용|원본 폴더[\s\S]*acceptEdits/);
-    assert.match(await evaluate("document.querySelector('#s-info').textContent"), /세션 지침[\s\S]*예전 역할을 쓰고 있습니다[\s\S]*연결[\s\S]*이미지 생성[\s\S]*스킬[\s\S]*수명/);
+    assert.match(await evaluate("document.querySelector('#s-info').textContent"), /^\s*연결[\s\S]*이미지 생성[\s\S]*스킬[\s\S]*수명/, "정보 패널은 연결부터 시작하고 지침 블록이 없다");
     await shot("g01-session-role");
     // ⋯ 메뉴
     await evaluate("document.querySelector('#s-more').click()");
@@ -155,7 +155,10 @@ test("browser: 세션 화면 정리와 세션 지침 — 한 줄 머리·⋯ 메
     await shot("g04-graph");
     await evaluate("[...document.querySelectorAll('#session-list button')].find((b) => b.textContent.includes('계획서 작성')).click()");
     await evaluate(until("document.querySelector('#s-meta').textContent.includes('기획 · ⟳ 다음 요청에 전달')"));
-    assert.match(await evaluate("document.querySelector('#s-info-guide').textContent"), /기획[\s\S]*판정[\s\S]*자원 준비 완료[\s\S]*자원 대기/);
+    // 오른쪽 패널에는 지침을 싣지 않는다. 판정어·전달 상태는 칩 풍선 글에 있다.
+    assert.equal(await evaluate("document.querySelector('#s-info-guide')"), null, "정보 패널에 지침 블록이 없다");
+    assert.doesNotMatch(await evaluate("document.querySelector('#s-info').textContent"), /세션 지침/);
+    assert.match(await evaluate("[...document.querySelectorAll('#s-meta .session-chip')].find((c) => c.textContent.includes('기획')).title"), /\.agenthub\/sessions\/기획\.md[\s\S]*다음 요청에 전달[\s\S]*판정: 자원 준비 완료, 자원 대기/);
     assert.equal(await evaluate("document.querySelector('#s-role').hidden"), true, "옮긴 뒤에는 예전 역할 단추를 숨긴다");
     await shot("g05-session-guide");
     // 요청에 붙는다(서버)

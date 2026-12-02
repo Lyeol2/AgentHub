@@ -130,7 +130,17 @@ function codeAt(text, start) {
   let end = text.indexOf(ticks, start + ticks.length);
   while (end >= 0 && (text[end - 1] === "`" || text[end + ticks.length] === "`")) end = text.indexOf(ticks, end + ticks.length);
   if (end < 0) return null;
-  return { start, end: end + ticks.length, raw: text.slice(start, end + ticks.length), code: text.slice(start + ticks.length, end) };
+  const code = text.slice(start + ticks.length, end);
+  return { start, end: end + ticks.length, raw: text.slice(start, end + ticks.length), code, ...codeMedia(code) };
+}
+
+// `폴더/그림.png`처럼 코드 칸 전체가 이미지·영상 경로이면 결과물로 본다(공백이 든 경로도).
+// 폴더 구분자가 없는 파일 이름만 있는 코드(`a.png`)와 그 밖의 파일 종류는 코드로만 둔다.
+function codeMedia(code) {
+  const value = code.trim();
+  if (!value || value.length > 1024 || !/[\\/]/.test(value) || /^[a-z][a-z\d+.-]*:\/\//i.test(value)) return {};
+  const reference = classifyReportTarget(value);
+  return reference && ["image", "video"].includes(reference.kind) ? { reference } : {};
 }
 
 export function trimUrl(value) {

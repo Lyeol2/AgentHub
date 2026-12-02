@@ -35,12 +35,6 @@ button.session-chip:hover { border-color: var(--line-strong); background: var(--
 .session-info-block:empty { display: none; }
 .session-info-block h4 { margin: 0; font-size: 11.5px; color: var(--muted); font-weight: 600; letter-spacing: .02em; }
 .session-info-block p { margin: 0; overflow-wrap: anywhere; }
-.session-info-title { font-size: 13.5px; }
-.session-small { font-size: 11.5px; }
-.session-verdicts { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
-.session-verdict { padding: 0 7px; border-radius: 9px; border: 1px solid var(--accent); color: var(--accent); font-size: 11.5px; }
-.session-verdict.unlinked { border-color: var(--line-strong); color: var(--muted); }
-.session-role-preview { white-space: pre-wrap; padding: 6px 8px; border-radius: 6px; background: var(--panel-2); color: var(--muted); }
 .session-info-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .session-info .flow { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; }
 .session-info .flow:empty::before { content: "연결이 없습니다."; color: var(--muted); }

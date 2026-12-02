@@ -37,7 +37,10 @@ function inline(value, options = {}) {
     html += plain(text.slice(last, token.start));
     last = token.end;
     if ("code" in token) {
-      html += placeholder(`<code>${escapeHtml(token.code)}</code>`);
+      const media = token.reference;
+      html += placeholder(media && options.sessionId
+        ? `<a href="#" class="report-ref" data-report-path="${escapeHtml(media.path)}" data-report-${media.kind}="true"><code>${escapeHtml(token.code)}</code></a>`
+        : `<code>${escapeHtml(token.code)}</code>`);
       continue;
     }
     if ("math" in token) {

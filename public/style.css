@@ -837,6 +837,13 @@ a.text-link:hover { text-decoration: underline; }
 .ev.tool > details > summary:hover .tool-name { color: var(--text); }
 .ev.tool .tool-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ev.tool .tool-state { flex: none; font-size: 11px; color: var(--faint); }
+/* 도구가 읽거나 쓴 이미지: 도구 줄 아래 썸네일 */
+.tool-images { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; margin: 6px 0 2px 18px; }
+.work-events .tool-images { display: none; } /* 접힌 작업 과정을 펼쳐도 썸네일은 위 줄에 한 번만 */
+.tool-image { display: grid; place-items: center; height: 120px; max-width: 220px; min-width: 60px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--code-bg); overflow: hidden; cursor: zoom-in; }
+.tool-image:hover { border-color: var(--accent); }
+.tool-image img { display: block; height: 120px; width: auto; max-width: 220px; object-fit: contain; image-rendering: auto; }
+.tool-image.unavailable { height: auto; padding: 2px 8px; cursor: default; color: var(--warn); font-size: 11px; }
 .ev.tool.failed .tool-state { color: var(--danger); }
 .ev.tool.failed > details > summary::before { color: var(--danger); }
 /* 턴이 도는 동안 결과가 아직 없는 도구 호출은 실행 중으로 보인다. */

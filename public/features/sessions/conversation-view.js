@@ -14,6 +14,19 @@ import { createReportView, appendLinkedText } from "./report-view.js";
 import { showError } from "../../shared/error-report.js";
 import { SUBTASK_STATUS } from "../../shared/subtasks.js";
 
+// 도구 줄 요약("Read: 경로", "파일 수정: a.png, b.png", "파일 변경: add a.png")에서 이미지 경로를 꺼낸다. 최대 6개.
+const TOOL_IMAGE = /\.(?:png|jpe?g|gif|webp|avif|bmp)$/i;
+export function toolImagePaths(text = "") {
+  const value = String(text ?? "");
+  const single = value.match(/^(?:Read|Write|Edit|MultiEdit|NotebookEdit): (.+)$/);
+  if (single) return TOOL_IMAGE.test(single[1].trim()) ? [single[1].trim()] : [];
+  const changes = value.match(/^파일 (?:수정|변경): (.+)$/);
+  if (!changes) return [];
+  // 지운 파일은 보여 줄 것이 없다.
+  const items = changes[1].split(", ").filter((item) => !/^delete\s/i.test(item)).map((item) => item.replace(/^(?:add|update|modify)\s+/i, "").trim());
+  return [...new Set(items.filter((item) => TOOL_IMAGE.test(item)))].slice(0, 6);
+}
+
 /** Render conversation history; user decisions are commands supplied by the controller. */
 export function createConversationView({ api, getSession, sessionById, selectSession, onTaskReference, onPlanDecision, onPlanError, onQuestionAnswer, onPermissionDecision, onSubtaskFocus }) {
   const reports = createReportView({ api, getSession, sessionById, selectSession, onTaskReference });
@@ -233,9 +246,40 @@ export function createConversationView({ api, getSession, sessionById, selectSes
       el("summary", {}, ev.label ? el("span", { class: "tool-kind" }, ev.label) : null, el("span", { class: "tool-name" }, ev.text ?? ""), el("span", { class: "tool-state" })),
       body);
     details.open = expandTools();
-    const node = el("li", { class: `${cls} pending`, title: ev.label ? `${ev.label} · ${ev.detail || ev.text || ""}` : ev.detail || ev.text || "", ...(ev.toolUseId ? { "data-tool-use-id": ev.toolUseId } : {}) }, details);
+    const node = el("li", { class: `${cls} pending`, title: ev.label ? `${ev.label} · ${ev.detail || ev.text || ""}` : ev.detail || ev.text || "", ...(ev.toolUseId ? { "data-tool-use-id": ev.toolUseId } : {}) }, details, toolImages(ev));
     renderSubtaskBadge(node);
     return node;
+  }
+
+  // 도구가 읽거나 쓴 이미지(Read·Write·Edit의 파일, Codex 파일 변경)는 도구 줄 아래 썸네일로 보인다.
+  // 누르면 미리보기 창에서 대화 속 다른 이미지와 함께 넘겨 본다.
+  function toolImages(ev) {
+    const paths = getSession() ? toolImagePaths(ev.text) : [];
+    return paths.length ? el("div", { class: "tool-images" }, ...paths.map(imageThumb)) : null;
+  }
+
+  function imageThumb(path) {
+    const session = getSession();
+    const name = path.split(/[\\/]/).pop();
+    const image = el("img", { alt: name, loading: "lazy", src: `/api/sessions/${encodeURIComponent(session.id)}/artifact/content?path=${encodeURIComponent(path)}` });
+    const link = el("a", { href: "#", class: "report-ref tool-image", title: path, "data-report-path": path, "data-report-image": "true" }, image);
+    image.addEventListener("error", () => {
+      // 열 수 없는 이미지는 이름만 남기고 미리보기 창의 넘겨 보기에서 뺀다.
+      link.classList.add("unavailable"); link.classList.remove("report-ref"); delete link.dataset.reportImage;
+      link.replaceChildren(el("span", {}, `⚠ ${name}`)); link.title = `${path}\n이미지를 불러오지 못했습니다`;
+    }, { once: true });
+    return link;
+  }
+
+  // 끝난 턴의 "작업 과정"은 접혀 있어 도구 줄이 그려지지 않는다. 그 안에서 읽거나 쓴 이미지는 접힌 줄 아래에 모아 보인다.
+  function addWorkImages(work, ev) {
+    if (!getSession()) return;
+    for (const path of toolImagePaths(ev.text)) {
+      if (work.images.has(path) || work.images.size >= 12) continue;
+      work.images.add(path);
+      if (!work.strip) { work.strip = el("div", { class: "tool-images work-images" }); work.node.append(work.strip); }
+      work.strip.append(imageThumb(path));
+    }
   }
 
   // ── 하위 작업 연결 ──────────────────────────────────────────────
@@ -331,8 +375,9 @@ export function createConversationView({ api, getSession, sessionById, selectSes
         const body = el("ol", { class: "work-events" });
         const summary = el("summary", {}, "작업 과정");
         const details = el("details", {}, summary, body);
-        list.append(el("li", { class: "ev work" }, details));
-        const group = work = { body, summary, events: [], count: 0 };
+        const node = el("li", { class: "ev work" }, details);
+        list.append(node);
+        const group = work = { body, summary, node, events: [], count: 0, images: new Set(), strip: null };
         let loaded = false;
         details.addEventListener("toggle", () => {
           if (!details.open || loaded) return;
@@ -345,7 +390,7 @@ export function createConversationView({ api, getSession, sessionById, selectSes
         });
       }
       work.events.push(ev);
-      if (ev.kind === "tool") toolGroups.push(work);
+      if (ev.kind === "tool") { toolGroups.push(work); addWorkImages(work, ev); }
       work.summary.textContent = `작업 과정 · ${++work.count}개`;
     }
   }
@@ -428,6 +473,12 @@ export function createConversationView({ api, getSession, sessionById, selectSes
     if (mediaLists.has(list)) return;
     mediaLists.add(list);
     list.addEventListener("click", (event) => {
+      const thumb = event.target.closest("a.tool-image[data-report-path]:not(.unavailable)");
+      if (thumb && list.contains(thumb)) {
+        event.preventDefault();
+        void reports.open({ path: thumb.dataset.reportPath, label: thumb.dataset.reportPath.split(/[\\/]/).pop(), kind: "image" }, getSession(), reports.mediaGallery(list));
+        return;
+      }
       const link = event.target.closest(".event-attachments a[href]:not(.file)");
       if (!link || !list.contains(link) || event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return;
       event.preventDefault();
