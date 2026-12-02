@@ -204,3 +204,11 @@ test("markdown: Codex가 쓰는 /C:/… 와 꺾쇠 경로도 파일 링크가 �
   assert.match(html, /data-report-path="C:\/Users\/u\/out\/index\.html">검토 페이지</);
   assert.match(html, /data-report-path="C:\/Users\/u\/a\.png" data-report-image="true">그림</);
 });
+
+test("markdown: 코드 칸 속 이미지 경로는 미리보기 링크가 되고, 다른 코드는 그대로다", () => {
+  const html = renderMarkdown("시안 `out/시안 1.png` · `npm test` · `a.png`", { sessionId: "s1" });
+  assert.match(html, /<a href="#" class="report-ref" data-report-path="out\/시안 1\.png" data-report-image="true"><code>out\/시안 1\.png<\/code><\/a>/);
+  assert.match(html, /<code>npm test<\/code>/);
+  assert.match(html, /<code>a\.png<\/code>/);
+  assert.doesNotMatch(renderMarkdown("`out/a.png`"), /report-ref/, "세션 밖(sessionId 없음)에서는 코드로 둔다");
+});

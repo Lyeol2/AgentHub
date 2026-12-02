@@ -134,3 +134,48 @@ test("browser: 이미지 미리보기 노드 — handoff로 받은 경로의 썸
     assert.deepEqual(errors, []);
   });
 });
+
+test("browser: 대화 속 이미지 — 도구가 읽은 이미지 썸네일·코드 칸 경로의 결과물 카드·미리보기 창", { timeout: 120000 }, async (t) => {
+  if (process.platform !== "win32" || !existsSync(chrome)) return t.skip("Windows Chromium required");
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), "agenthub-chat-image-ui-"));
+  const project = path.join(temp, "AgentHub");
+  await fs.mkdir(path.join(project, "renders", "시안 폴더"), { recursive: true });
+  writeFileSync(path.join(project, "renders", "시안 폴더", "C01 빨강.png"), PNG("red"));
+  writeFileSync(path.join(project, "renders", "blue.png"), PNG("blue"));
+  const hub = createHub({ port: 0, dataDir: path.join(temp, "data"), warmup: false, cliAutoUpdate: false, config: { projects: [{ name: "AgentHub", path: project }] },
+    deps: { cliPaths: () => ({ claude: null, codex: null }), discoverProjects: () => [], logger: { log() {} } } });
+  const now = new Date().toISOString();
+  const blue = path.join(project, "renders", "blue.png");
+  hub.store.add({ id: "s1", title: "시안 대화", agent: "claude", permission: "acceptEdits", projectPath: project, projectName: "AgentHub", cwd: project, state: "idle", worktree: null, skills: [],
+    createdAt: now, updatedAt: now, graphPos: { x: 40, y: 40 }, events: [
+      { seq: 0, kind: "user", text: "시안 보여 줘" },
+      { seq: 1, kind: "tool", text: `Read: ${blue}`, label: "파일 읽기", toolUseId: "t1" },
+      { seq: 2, kind: "tool_result", text: "[image]" },
+      { seq: 3, kind: "tool", text: "Read: renders/없음.png", toolUseId: "t2" },
+      { seq: 4, kind: "tool_result", text: "File does not exist.", isError: true },
+      { seq: 5, kind: "text", text: "시안은 `renders/시안 폴더/C01 빨강.png`에 있습니다. 테스트는 `npm test`로 돌렸습니다." },
+      { seq: 6, kind: "done", ok: true },
+    ] });
+  await hub.start();
+  t.after(async () => { await hub.shutdown(); await fs.rm(temp, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 }); });
+
+  await withBrowser(temp, `http://127.0.0.1:${hub.port}/`, async ({ evaluate, errors, shot }) => {
+    await evaluate(until("[...document.querySelectorAll('#session-list button')].some((b) => b.textContent.includes('시안 대화'))"));
+    await evaluate("[...document.querySelectorAll('#session-list button')].find((b) => b.textContent.includes('시안 대화')).click()");
+    await evaluate(until("!document.querySelector('#view-session').hidden && document.querySelector('#s-events .tool-image img')"));
+    // 끝난 턴의 작업 과정은 접혀 있지만, 그 안에서 읽은 이미지는 접힌 줄 아래 썸네일로 보인다. 없는 파일은 ⚠ 이름만.
+    await evaluate(until("document.querySelector('#s-events .tool-image img')?.complete && document.querySelector('#s-events .tool-image img').naturalWidth === 4"));
+    await evaluate(until("document.querySelector('#s-events .tool-image.unavailable')?.textContent.includes('없음.png')"));
+    // 코드 칸 속 이미지 경로는 누를 수 있는 링크가 되고, 결과물 카드에 썸네일이 붙는다. 다른 코드는 그대로다.
+    assert.equal(await evaluate("document.querySelector('#s-events a.report-ref[data-report-image] code')?.textContent"), "renders/시안 폴더/C01 빨강.png");
+    assert.equal(await evaluate("[...document.querySelectorAll('#s-events code')].find((c) => c.textContent === 'npm test')?.closest('a')"), null);
+    await evaluate(until("document.querySelector('#s-events .report-results .report-thumbnail img')?.naturalWidth === 4"));
+    await shot("c01-chat-images");
+    // 도구 썸네일을 누르면 미리보기 창이 열리고, 대화 속 다른 이미지로 넘겨 본다.
+    await evaluate("document.querySelector('#s-events .tool-image:not(.unavailable)').click()");
+    await evaluate(until("document.querySelector('#report-preview-title')?.textContent === 'blue.png' && document.querySelector('.report-body img')?.naturalWidth === 4"));
+    assert.match(await evaluate("document.querySelector('.report-position')?.textContent ?? ''"), /1 \/ 2/, "열 수 없는 이미지는 넘겨 보기에서 빠진다");
+    await shot("c02-chat-viewer");
+    assert.deepEqual(errors, []);
+  });
+});
