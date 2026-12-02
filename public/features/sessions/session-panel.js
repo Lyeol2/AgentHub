@@ -75,28 +75,24 @@ export function createSessionPanel({ api, data, openEquipDialog, openSessionGuid
     if (!s.guideFile) return chip("🧭", s.role ? "역할 (옮기기 전)" : "지침 없음", { cls: s.role ? "warn" : "muted", title: s.role ? "예전 역할을 쓰고 있습니다. 누르면 세션 지침으로 옮깁니다." : "누르면 세션 지침을 만듭니다", onclick: () => openGuide(s) });
     const bad = s.guideMissing || mismatch.missing.length;
     const state = s.guideMissing ? "파일 없음" : mismatch.missing.length ? `판정·연결 어긋남 ${mismatch.missing.length}` : s.guideState === "pending" || !s.guideSentAt ? "다음 요청에 전달" : "전달됨";
-    return chip("🧭", `${s.guideName || s.guideFile.split("/").pop()} · ${bad ? "⚠ " : s.guideSentAt ? "✓ " : "⟳ "}${state}`, { cls: bad ? "warn" : "", title: `${s.guideFile}\n누르면 지침을 엽니다`, onclick: () => openGuide(s) });
+    return chip("🧭", `${s.guideName || s.guideFile.split("/").pop()} · ${bad ? "⚠ " : s.guideSentAt ? "✓ " : "⟳ "}${state}`, { cls: bad ? "warn" : "", title: guideTip(s, mismatch), onclick: () => openGuide(s) });
+  }
+  // 칩 풍선 글: 파일·요약·전달 상태·판정어·어긋남
+  function guideTip(s, mismatch) {
+    const sent = s.guideMissing ? GUIDE_STATE.missing : `${GUIDE_STATE[s.guideState] ?? GUIDE_STATE.pending}${s.guideSentAt ? ` · ${time(s.guideSentAt)}` : ""}`;
+    return [
+      s.guideFile, s.guideSummary, sent,
+      s.guideVerdicts?.length ? `판정: ${s.guideVerdicts.join(", ")}` : "판정어가 없습니다",
+      mismatch.missing.length ? `⚠ 연결 키워드 ${mismatch.missing.map((k) => `'${k}'`).join(", ")}가 지침에 없습니다` : "",
+      "누르면 지침을 엽니다",
+    ].filter(Boolean).join("\n");
   }
 
   // ── 정보 패널 ──────────────────────────────────────────────
   function renderInfo(s) {
-    const guideBox = $("s-info-guide"), skillsBox = $("s-info-skills"), lifeBox = $("s-info-life");
-    if (s.chat) { fill(guideBox); fill(skillsBox); fill(lifeBox, el("h4", {}, "수명"), lifeLine(s)); return; }
-    const mismatch = guideMismatch(s, data.links);
-    fill(guideBox, el("h4", {}, "세션 지침"),
-      s.guideFile ? [
-        el("p", { class: "session-info-title" }, el("strong", {}, s.guideName || s.guideFile.split("/").pop()), s.guideMissing ? el("span", { class: "warn-text" }, " · 파일 없음") : null),
-        s.guideSummary ? el("p", { class: "muted" }, s.guideSummary) : null,
-        s.guideVerdicts?.length ? el("p", { class: "session-verdicts" }, el("span", { class: "muted" }, "판정 "), ...s.guideVerdicts.map((v) => el("span", { class: `session-verdict${mismatch.unlinked.includes(v) ? " unlinked" : ""}`, title: mismatch.unlinked.includes(v) ? "이 판정으로 가는 연결이 없습니다" : "" }, v))) : el("p", { class: "muted" }, "판정어가 없습니다."),
-        mismatch.missing.length ? el("p", { class: "warn-text" }, `⚠ 연결 키워드 ${mismatch.missing.map((k) => `'${k}'`).join(", ")}가 지침에 없습니다`) : null,
-        el("p", { class: "muted session-small" }, s.guideMissing ? GUIDE_STATE.missing : `${GUIDE_STATE[s.guideState] ?? "다음 요청에 전달"}${s.guideSentAt ? ` · ${time(s.guideSentAt)}` : ""}`),
-        el("p", { class: "mono muted session-small", title: s.guideFile }, s.guideFile),
-        el("div", { class: "session-info-actions" }, el("button", { type: "button", class: "ghost sm", onclick: () => openGuide(s) }, POPUP ? "바꾸기" : "열기")),
-      ] : [
-        el("p", { class: "muted" }, s.role ? "예전 역할을 쓰고 있습니다. 세션 지침으로 옮기면 지침 탭에서 AGENTS.md처럼 고치고 검사할 수 있습니다." : "이 세션에만 더할 지침이 없습니다."),
-        s.role ? el("p", { class: "session-role-preview" }, s.role.split(/\r?\n/).slice(0, 3).join("\n")) : null,
-        el("div", { class: "session-info-actions" }, el("button", { type: "button", class: "primary sm", onclick: () => openGuide(s) }, s.role ? "세션 지침으로 옮기기" : "세션 지침 만들기")),
-      ]);
+    // 세션 지침은 위 칩(🧭)과 머리글 단추로만 보인다. 오른쪽 패널에는 싣지 않는다.
+    const skillsBox = $("s-info-skills"), lifeBox = $("s-info-life");
+    if (s.chat) { fill(skillsBox); fill(lifeBox, el("h4", {}, "수명"), lifeLine(s)); return; }
     const skills = s.skills ?? [];
     fill(skillsBox, el("h4", {}, "스킬"),
       skills.length ? el("div", { class: "session-skill-list" }, ...skills.map((name) => el("span", { class: "skill-chip" }, name))) : el("p", { class: "muted" }, "이은 스킬이 없습니다."),
